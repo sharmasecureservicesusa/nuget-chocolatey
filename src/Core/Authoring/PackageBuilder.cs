@@ -6,6 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.IO.Packaging;
 using System.Linq;
+using System.Security;
 using NuGet.Resources;
 
 namespace NuGet
@@ -15,7 +16,7 @@ namespace NuGet
         private const string DefaultContentType = "application/octet";
         internal const string ManifestRelationType = "manifest";
         private readonly bool _includeEmptyDirectories;
-        
+
         public PackageBuilder(string path, IPropertyProvider propertyProvider, bool includeEmptyDirectories)
             : this(path, Path.GetDirectoryName(path), propertyProvider, includeEmptyDirectories)
         {
@@ -302,14 +303,14 @@ namespace NuGet
                 WriteFiles(package);
 
                 // Copy the metadata properties back to the package
-                package.PackageProperties.Creator = String.Join(",", Authors);
-                package.PackageProperties.Description = Description;
+                package.PackageProperties.Creator = SecurityElement.Escape(String.Join(",", Authors));
+                package.PackageProperties.Description = SecurityElement.Escape(Description);
                 package.PackageProperties.Identifier = Id;
                 package.PackageProperties.Version = Version.ToString();
-                package.PackageProperties.Language = Language;
-                package.PackageProperties.Keywords = ((IPackageMetadata)this).Tags;
-                package.PackageProperties.Title = Title;
-                package.PackageProperties.LastModifiedBy = CreatorInfo();
+                package.PackageProperties.Language = SecurityElement.Escape(Language);
+                package.PackageProperties.Keywords = SecurityElement.Escape(((IPackageMetadata)this).Tags);
+                package.PackageProperties.Title = SecurityElement.Escape(Title);
+                package.PackageProperties.LastModifiedBy = SecurityElement.Escape(CreatorInfo());
             }
         }
 
@@ -331,7 +332,7 @@ namespace NuGet
         }
 
         private static int DetermineMinimumSchemaVersion(
-            Collection<IPackageFile> Files, 
+            Collection<IPackageFile> Files,
             Collection<PackageDependencySet> package)
         {
             if (HasContentFilesV2(Files) || HasIncludeExclude(package))
@@ -387,17 +388,17 @@ namespace NuGet
 
         private static bool HasIncludeExclude(IEnumerable<PackageDependencySet> dependencySets)
         {
-            return dependencySets.Any(dependencyGroup => 
+            return dependencySets.Any(dependencyGroup =>
                 dependencyGroup.Dependencies
                    .Any(dependency => dependency.Include != null || dependency.Exclude != null));
         }
 
         private static bool HasXdtTransformFile(ICollection<IPackageFile> contentFiles)
         {
-            return contentFiles.Any(file => 
+            return contentFiles.Any(file =>
                 file.Path != null &&
                 file.Path.StartsWith(Constants.ContentDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) &&
-                (file.Path.EndsWith(".install.xdt", StringComparison.OrdinalIgnoreCase) || 
+                (file.Path.EndsWith(".install.xdt", StringComparison.OrdinalIgnoreCase) ||
                  file.Path.EndsWith(".uninstall.xdt", StringComparison.OrdinalIgnoreCase)));
         }
 
@@ -433,8 +434,8 @@ namespace NuGet
 
             foreach (var reference in packageAssemblyReferences.SelectMany(p => p.References))
             {
-                if (!libFiles.Contains(reference) && 
-                    !libFiles.Contains(reference + ".dll") && 
+                if (!libFiles.Contains(reference) &&
+                    !libFiles.Contains(reference + ".dll") &&
                     !libFiles.Contains(reference + ".exe") &&
                     !libFiles.Contains(reference + ".winmd"))
                 {
@@ -455,7 +456,7 @@ namespace NuGet
             {
                 if (manifest.Files == null)
                 {
-                    AddFiles(basePath, @"**\*", null);
+                    AddFiles(basePath, string.Format("**{0}*", Path.DirectorySeparatorChar), null);
                 }
                 else
                 {
@@ -568,7 +569,7 @@ namespace NuGet
             if (_includeEmptyDirectories)
             {
                 // we only allow empty directories which are legit framework folders.
-                // Folders for nuget v3 should be included here also since this part of nuget.core is still used 
+                // Folders for nuget v3 should be included here also since this part of nuget.core is still used
                 // by nuget.exe 3.3.0.
                 searchFiles.RemoveAll(file => file.TargetFramework == null
                                              && Path.GetFileName(file.TargetPath) == Constants.PackageEmptyFileName
